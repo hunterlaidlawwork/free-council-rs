@@ -9,10 +9,12 @@ use crate::state;
 use std::fs;
 use std::fs::OpenOptions;
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 /// Permissions for `.env` files written by this tool.
+#[cfg(unix)]
 pub const ENV_MODE: u32 = 0o600;
 
 /// A key found in an env file. `source` is home-relative where possible.
@@ -181,13 +183,23 @@ pub fn upsert_var(path: &Path, key: &str, value: &str) -> io::Result<bool> {
     }
     let tmp = tmp_path(path);
     {
-        let mut file = OpenOptions::new().write(true).create(true).truncate(true).mode(ENV_MODE).open(&tmp)?;
+        let mut opts = OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        opts.mode(ENV_MODE);
+        let mut file = opts.open(&tmp)?;
         file.write_all(out.as_bytes())?;
         file.sync_all().ok();
     }
-    fs::set_permissions(&tmp, fs::Permissions::from_mode(ENV_MODE))?;
+    #[cfg(unix)]
+    {
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(ENV_MODE))?;
+    }
     fs::rename(&tmp, path)?;
-    fs::set_permissions(path, fs::Permissions::from_mode(ENV_MODE))?;
+    #[cfg(unix)]
+    {
+        fs::set_permissions(path, fs::Permissions::from_mode(ENV_MODE))?;
+    }
     Ok(replaced)
 }
 
@@ -236,8 +248,11 @@ mod tests {
         let replaced = upsert_var(&path, "GROQ_API_KEY", "gsk_test_1234").unwrap();
         assert!(!replaced);
         assert_eq!(lookup_in_file(&path, "GROQ_API_KEY").as_deref(), Some("gsk_test_1234"));
-        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o600);
+        #[cfg(unix)]
+        {
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -258,8 +273,11 @@ mod tests {
         assert!(!upsert_var(&path, "GROQ_API_KEY", "gsk_appended").unwrap());
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.ends_with("GOOGLE_API_KEY=keep\nGROQ_API_KEY=gsk_appended\n"));
-        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o600);
+        #[cfg(unix)]
+        {
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -1,5 +1,9 @@
 //! Integration tests: real binary, isolated HOME, local mock OpenRouter/chat servers,
 //! no network and no real keys.
+//!
+//! Unix-only: fixtures are chmod-ed `#!/bin/sh` fakes and `.env` files are asserted 0600.
+
+#![cfg(unix)]
 
 use serde_json::{json, Value};
 use std::collections::HashMap;

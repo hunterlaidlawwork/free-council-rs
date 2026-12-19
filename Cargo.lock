@@ -189,6 +189,7 @@ name = "free-council"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "getrandom",
  "serde",
  "serde_json",
  "tiny_http",

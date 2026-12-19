@@ -6,6 +6,7 @@ use crate::date;
 use crate::envfile;
 use crate::state::{self, State};
 use std::collections::hash_map::DefaultHasher;
+#[cfg(unix)]
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::io::Read;
@@ -108,13 +109,22 @@ fn valid_token(t: &str) -> bool {
 }
 
 fn random_token() -> String {
-    if let Ok(mut f) = fs::File::open("/dev/urandom") {
-        let mut bytes = [0u8; 16];
-        if f.read_exact(&mut bytes).is_ok() {
+    let mut bytes = [0u8; 16];
+    #[cfg(unix)]
+    {
+        if let Ok(mut f) = fs::File::open("/dev/urandom") {
+            if f.read_exact(&mut bytes).is_ok() {
+                return bytes.iter().map(|b| format!("{b:02x}")).collect();
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        if getrandom::getrandom(&mut bytes).is_ok() {
             return bytes.iter().map(|b| format!("{b:02x}")).collect();
         }
     }
-    // Fallback only if /dev/urandom is unavailable.
+    // Fallback only if the OS random source is unavailable.
     let mut out = String::new();
     for round in 0u64..2 {
         let mut h = DefaultHasher::new();
